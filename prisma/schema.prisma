@@ -1,0 +1,195 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PARADISE_ADMIN
+  GENERAL_MANAGER
+  HOD
+  ASSISTANT_MANAGER
+  BIOMEDICAL_ENGINEER
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum ChangeType {
+  PMS_UPDATE
+  CALIBRATION_UPDATE
+  DETAILS_UPDATE
+}
+
+model User {
+  id                    String    @id @default(uuid())
+  email                 String    @unique
+  firstName             String?
+  lastName              String?
+  role                  UserRole // Primary/default role
+  invitationToken       String?   @unique
+  invitationTokenExpiry DateTime?
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  assetHistory AssetHistory[]
+  branchAccess UserBranchAccess[] // Many-to-many relationship
+
+  @@index([email])
+  @@index([role])
+  @@index([invitationToken])
+}
+
+model Hospital {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  address      String?
+  contactEmail String?
+  contactPhone String?
+  logo         String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branches   Branch[]
+  userAccess UserBranchAccess[] // Many-to-many through UserBranchAccess
+
+  @@index([name])
+}
+
+model Branch {
+  id           String   @id @default(uuid())
+  hospitalId   String
+  hospital     Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  name         String
+  address      String?
+  contactEmail String?
+  contactPhone String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assets     Asset[]
+  userAccess UserBranchAccess[] // Many-to-many through UserBranchAccess
+
+  @@unique([hospitalId, name])
+  @@index([hospitalId])
+  @@index([name])
+}
+
+model UserBranchAccess {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  branchId   String? // null = access to all branches in hospital
+  branch     Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  role       UserRole // Role for this specific access
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Composite unique constraint: user can't have duplicate access to same hospital+branch
+  @@unique([userId, hospitalId, branchId])
+  @@index([userId])
+  @@index([hospitalId])
+  @@index([branchId])
+  @@index([role])
+}
+
+model Asset {
+  id                         String             @id @default(uuid())
+  branchId                   String
+  branch                     Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category                   String
+  machineName                String
+  model                      String
+  serialNumber               String
+  installationDate           DateTime?
+  lastPMSDate                DateTime?
+  nextPMSDate                DateTime?
+  lastCalibrationDate        DateTime?
+  nextCalibrationDate        DateTime?
+  serviceProviderDetail      String?
+  serviceEngineerName        String?
+  serviceEngineerContact     String?
+  applicationEngineerName    String?
+  applicationEngineerContact String?
+  subscriptionStatus         SubscriptionStatus @default(TRIAL)
+  subscriptionVersion        String?            @default("1.0")
+  qrCode                     String?            @unique
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
+
+  history      AssetHistory[]
+  subscription Subscription?
+
+  @@index([branchId])
+  @@index([category])
+  @@index([serialNumber])
+  @@index([subscriptionStatus])
+  @@index([nextPMSDate])
+  @@index([nextCalibrationDate])
+  @@index([qrCode])
+}
+
+model AssetHistory {
+  id         String     @id @default(uuid())
+  assetId    String
+  asset      Asset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  fieldName  String
+  oldValue   String?
+  newValue   String?
+  updatedBy  String
+  user       User       @relation(fields: [updatedBy], references: [id])
+  changeType ChangeType
+  updatedAt  DateTime   @default(now())
+
+  @@index([assetId])
+  @@index([updatedBy])
+  @@index([updatedAt])
+  @@index([changeType])
+}
+
+model Subscription {
+  id           String             @id @default(uuid())
+  assetId      String             @unique
+  asset        Asset              @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  status       SubscriptionStatus @default(TRIAL)
+  version      String             @default("1.0")
+  startDate    DateTime           @default(now())
+  endDate      DateTime?
+  renewalDate  DateTime?
+  trialEndDate DateTime?
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([assetId])
+  @@index([status])
+  @@index([endDate])
+}
+
+model OTP {
+  id        String   @id @default(uuid())
+  email     String
+  otp       String
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([otp])
+  @@index([expiresAt])
+}
